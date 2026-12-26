@@ -38,7 +38,7 @@ class _LoginPageState extends State<LoginPage> {
         _showError('Google Sign-In gagal. Coba lagi.');
       }
     } on FirebaseAuthException {
-      _showError('Email sudah terdaftar atau kata sandi tidak sesuai.');
+      _showError('Email belum terdaftar atau kata sandi tidak sesuai.');
     } catch (e) {
       _showError('Terjadi kesalahan: $e');
     } finally {
@@ -52,9 +52,32 @@ class _LoginPageState extends State<LoginPage> {
       _showError('Semua kolom wajib diisi.');
       return;
     }
-    _run(() => _register
-        ? _auth.register(_name.text.trim(), email, password)
-        : _auth.login(email, password));
+    if (_register) {
+      _daftar(email, password);
+    } else {
+      _run(() => _auth.login(email, password));
+    }
+  }
+
+  Future<void> _daftar(String email, String password) async {
+    setState(() => _loading = true);
+    try {
+      await _auth.register(_name.text.trim(), email, password);
+      await FirebaseAuth.instance.signOut();
+      if (!mounted) return;
+      _password.clear();
+      setState(() => _register = false);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Pendaftaran berhasil. Silakan masuk.')));
+    } on FirebaseAuthException catch (e) {
+      _showError(e.code == 'email-already-in-use'
+          ? 'Email sudah terdaftar. Silakan masuk.'
+          : 'Pendaftaran gagal: ${e.message}');
+    } catch (e) {
+      _showError('Terjadi kesalahan: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _forgot() async {
