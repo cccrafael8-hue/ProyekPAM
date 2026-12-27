@@ -17,5 +17,25 @@ class ApiConstants {
 
   // Categories (dropdown form produk)
   static const String adminCategories = '/admin/categories';
-}
 
+  /// Base URL tanpa segmen `/v1`, untuk endpoint auth di `/api/auth/...`.
+  static String get authBaseUrl => baseUrl.replaceFirst('/api/v1', '/api');
+
+  // F01 - Registrasi & Login
+  static const String authFirebase = '/auth/firebase';
+  static const String authMe = '/auth/me';
+  static const String authLogout = '/auth/logout';
+
+  // F06 - Detail Produk
+  static String productDetail(int id) => '/products/$id';
+  static String productReviews(int id) => '/products/$id/reviews';
+
+  // F14 - Ulasan & Rating Produk
+  static String orderItemReview(int orderItemId) =>
+      '/order-items/$orderItemId/review';
+
+  // F11 - Kelola Status Pesanan (Admin)
+  static const String adminOrders = '/admin/orders';
+  static String adminOrderDetail(int id) => '/admin/orders/$id';
+  static String adminOrderStatus(int id) => '/admin/orders/$id/status';
+}

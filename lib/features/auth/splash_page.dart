@@ -1,14 +1,19 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import '../../core/theme.dart';
+
+import '../../core/constants/app_colors.dart';
+import '../../shared/widgets/admin_shell.dart';
+import 'app_user.dart';
+import 'auth_service.dart';
 import 'home_page.dart';
 import 'login_page.dart';
 
-const cream = Color(0xFFFDF1CF);
-
+/// Splash F01: memeriksa sesi lokal, lalu mengarahkan pengguna ke beranda
+/// sesuai role (Admin/Pelanggan) atau ke halaman login bila belum masuk.
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
+
   @override
   State<SplashPage> createState() => _SplashPageState();
 }
@@ -21,58 +26,94 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _next() async {
-    await Future.delayed(const Duration(seconds: 3)); // lama splash
+    // Beri waktu logo tampil sebentar sambil sesi diperiksa.
+    final results = await Future.wait<Object?>([
+      Future<void>.delayed(const Duration(milliseconds: 1400)),
+      AuthService().restoreSession().catchError((_) => null),
+    ]);
     if (!mounted) return;
-    final loggedIn = Firebase.apps.isNotEmpty &&
-        FirebaseAuth.instance.currentUser != null;
+
+    final user = results[1] as AppUser?;
+    final firebaseLoggedIn =
+        Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null;
+
+    final Widget tujuan;
+    if (user != null && firebaseLoggedIn) {
+      tujuan = user.isAdmin ? const AdminShell() : const HomePage();
+    } else {
+      // Sesi API ada tapi Firebase sudah keluar (atau sebaliknya):
+      // anggap belum login agar token tidak dipakai setengah-setengah.
+      if (user != null) await AuthService().logout();
+      if (!mounted) return;
+      tujuan = const LoginPage();
+    }
+
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(
-          builder: (_) => loggedIn ? const HomePage() : const LoginPage()),
+      MaterialPageRoute(builder: (_) => tujuan),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: teal,
-      body: Stack(children: [
-        // motif keranjang di latar
-        Positioned.fill(
-          child: GridView.builder(
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 4),
-            itemCount: 40,
-            itemBuilder: (_, i) => Transform.rotate(
-              angle: i.isEven ? 0.4 : -0.4,
-              child: Icon(Icons.shopping_basket,
-                  size: 44, color: Colors.white.withValues(alpha: 0.07)),
-            ),
+      backgroundColor: AppColors.primarySoft,
+      body: Center(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 900),
+          builder: (_, value, child) => Opacity(opacity: value, child: child),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 104,
+                height: 104,
+                decoration: const BoxDecoration(
+                  color: AppColors.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.storefront_rounded,
+                  size: 52,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'NusaMart',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Belanja Harian Tenang & Terpercaya',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 56),
+              const SizedBox(
+                width: 120,
+                child: LinearProgressIndicator(
+                  color: AppColors.primary,
+                  backgroundColor: AppColors.border,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Memeriksa sesi lokal...',
+                style: TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
-        // logo muncul perlahan
-        Center(
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 1200),
-            builder: (_, value, child) =>
-                Opacity(opacity: value, child: child),
-            child: const Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.storefront_rounded, size: 110, color: cream),
-              SizedBox(height: 12),
-              Text('NUSAMART',
-                  style: TextStyle(
-                      color: cream,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2)),
-              Text('Belanja Harian Tenang & Terpercaya',
-                  style: TextStyle(color: cream)),
-            ]),
-          ),
-        ),
-      ]),
+      ),
     );
   }
 }

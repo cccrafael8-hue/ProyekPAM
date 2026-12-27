@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../features/orders/pages/admin_orders_page.dart';
 import '../../features/products/pages/admin/admin_products_page.dart';
 
 /// Bottom Navigation Bar Admin (desain Panel Admin NusaMart):
@@ -43,16 +44,14 @@ class _AdminShellState extends State<AdminShell> {
           _PlaceholderAdminPage(title: 'Dashboard Penjualan (F16)'),
           AdminProductsPage(),
           _PlaceholderAdminPage(title: 'Verifikasi Pembayaran (F10)'),
-          _PlaceholderAdminPage(title: 'Kelola Pesanan (F11)'),
+          AdminOrdersPage(),
           _PlaceholderAdminPage(title: 'Kelola Kategori (F03)'),
         ],
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: AppColors.surface,
-          border: Border(
-            top: BorderSide(color: AppColors.border),
-          ),
+          border: Border(top: BorderSide(color: AppColors.border)),
         ),
         child: SafeArea(
           top: false,
@@ -84,8 +83,9 @@ class _AdminShellState extends State<AdminShell> {
                           tab.label,
                           style: TextStyle(
                             fontSize: 10.5,
-                            fontWeight:
-                                isActive ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight: isActive
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: isActive
                                 ? AppColors.primary
                                 : AppColors.textMuted,
@@ -131,4 +131,3 @@ class _PlaceholderAdminPage extends StatelessWidget {
     );
   }
 }
-
