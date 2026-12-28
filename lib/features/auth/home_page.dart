@@ -1,15 +1,95 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../common.dart';
 import '../../core/constants/app_colors.dart';
+import '../../f07_keranjang.dart';
+import '../../f09_pembayaran.dart';
+import '../../f13_notifikasi.dart';
 import 'auth_service.dart';
 import 'login_page.dart';
 
-/// Placeholder beranda pelanggan (akhir alur F01).
-///
-/// Katalog (F05) adalah bagian teman, jadi halaman ini hanya menampilkan
-/// identitas pengguna yang login dan tombol keluar.
-class HomePage extends StatelessWidget {
+/// Beranda pelanggan: Keranjang (F07), Pesanan (F09), Notifikasi (F13),
+/// dan Akun. Katalog (F05) bagian teman.
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  int tab = 0;
+  int? lastId;
+  int unread = 0;
+  Timer? timer;
+
+  @override
+  void initState() {
+    super.initState();
+    check();
+    // Cek notifikasi baru setiap 5 detik
+    timer = Timer.periodic(const Duration(seconds: 5), (_) => check());
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> check() async {
+    try {
+      final List data = await api('GET', 'notifications');
+      if (!mounted) return;
+      final int newest = data.isEmpty ? 0 : data.first['id'];
+      if (lastId != null && newest > lastId!) {
+        toast(context, '${data.first['title']}\n${data.first['body']}', teal);
+      }
+      lastId = newest;
+      setState(
+          () => unread = data.where((n) => n['read_at'] == null).length);
+    } catch (_) {
+      // coba lagi 5 detik kemudian
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      CartPage(onOrdered: () => setState(() => tab = 1)),
+      const PaymentPage(),
+      NotificationPage(onRead: check),
+      const _AccountPage(),
+    ];
+    return Scaffold(
+      body: pages[tab],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: [
+          const NavigationDestination(
+              icon: Icon(Icons.shopping_cart), label: 'Keranjang'),
+          const NavigationDestination(
+              icon: Icon(Icons.receipt_long), label: 'Pesanan'),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text('$unread'),
+              child: const Icon(Icons.notifications),
+            ),
+            label: 'Notifikasi',
+          ),
+          const NavigationDestination(icon: Icon(Icons.person), label: 'Akun'),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountPage extends StatelessWidget {
+  const _AccountPage();
 
   Future<void> _logout(BuildContext context) async {
     await AuthService().logout();
@@ -24,7 +104,7 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = AuthService.currentUser;
     return Scaffold(
-      appBar: AppBar(title: const Text('Beranda')),
+      appBar: AppBar(title: const Text('Akun')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

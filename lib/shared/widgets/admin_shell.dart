@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../f03_kategori.dart';
 import '../../features/orders/pages/admin_orders_page.dart';
 import '../../features/products/pages/admin/admin_products_page.dart';
 
@@ -45,7 +46,7 @@ class _AdminShellState extends State<AdminShell> {
           AdminProductsPage(),
           _PlaceholderAdminPage(title: 'Verifikasi Pembayaran (F10)'),
           AdminOrdersPage(),
-          _PlaceholderAdminPage(title: 'Kelola Kategori (F03)'),
+          CategoryPage(),
         ],
       ),
       bottomNavigationBar: Container(
