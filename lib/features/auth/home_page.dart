@@ -23,12 +23,19 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   int? lastId;
   int unread = 0;
+  bool checking = false;
   Timer? timer;
 
   @override
   void initState() {
     super.initState();
     check();
+    Push.start(
+      onMessage: check,
+      onOpen: () {
+        if (mounted) setState(() => tab = 2); // buka tab Notifikasi
+      },
+    );
     // Cek notifikasi baru setiap 5 detik
     timer = Timer.periodic(const Duration(seconds: 5), (_) => check());
   }
@@ -36,10 +43,13 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     timer?.cancel();
+    Push.stop();
     super.dispose();
   }
 
   Future<void> check() async {
+    if (checking) return; // jangan dobel
+    checking = true;
     try {
       final List data = await api('GET', 'notifications');
       if (!mounted) return;
@@ -52,6 +62,8 @@ class _HomePageState extends State<HomePage> {
           () => unread = data.where((n) => n['read_at'] == null).length);
     } catch (_) {
       // coba lagi 5 detik kemudian
+    } finally {
+      checking = false;
     }
   }
 
@@ -92,6 +104,7 @@ class _AccountPage extends StatelessWidget {
   const _AccountPage();
 
   Future<void> _logout(BuildContext context) async {
+    await Push.forget();
     await AuthService().logout();
     if (!context.mounted) return;
     Navigator.pushReplacement(

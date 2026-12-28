@@ -1,7 +1,62 @@
-// F13 - Notifikasi (pusat notifikasi di dalam aplikasi)
+// F13 - Notifikasi (push notification dan pusat notifikasi)
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
 import 'common.dart';
+
+// Push notification (FCM). Saat aplikasi ditutup atau layar terkunci,
+// Android sendiri yang menampilkan notifikasinya.
+class Push {
+  static final List<StreamSubscription> _subs = [];
+
+  static Future<void> start({
+    required VoidCallback onMessage, // pesan masuk saat aplikasi terbuka
+    required VoidCallback onOpen, // notifikasi diketuk
+  }) async {
+    stop();
+    try {
+      final fcm = FirebaseMessaging.instance;
+      await fcm.requestPermission();
+      _subs.addAll([
+        fcm.onTokenRefresh.listen(_save),
+        FirebaseMessaging.onMessage.listen((_) => onMessage()),
+        FirebaseMessaging.onMessageOpenedApp.listen((_) => onOpen()),
+      ]);
+      final token = await fcm.getToken();
+      if (token != null) await _save(token);
+      if (await fcm.getInitialMessage() != null) onOpen();
+    } catch (e) {
+      debugPrint('Push belum aktif: $e');
+    }
+  }
+
+  static Future<void> _save(String token) async {
+    try {
+      await api('POST', 'device-token', {'token': token});
+    } catch (e) {
+      debugPrint('Token push gagal disimpan: $e');
+    }
+  }
+
+  static void stop() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _subs.clear();
+  }
+
+  // Saat keluar akun: HP ini tidak menerima notifikasi akun itu lagi
+  static Future<void> forget() async {
+    stop();
+    try {
+      await FirebaseMessaging.instance.deleteToken();
+    } catch (e) {
+      debugPrint('Token push gagal dihapus: $e');
+    }
+  }
+}
 
 class NotificationPage extends StatefulWidget {
   const NotificationPage({super.key, required this.onRead});
