@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../f03_kategori.dart';
 import '../../features/orders/pages/admin_orders_page.dart';
+import '../../features/payments/payment_verification_page.dart';
 import '../../features/products/pages/admin/admin_products_page.dart';
 
 /// Bottom Navigation Bar Admin (desain Panel Admin NusaMart):
@@ -44,7 +45,7 @@ class _AdminShellState extends State<AdminShell> {
         children: const [
           _PlaceholderAdminPage(title: 'Dashboard Penjualan (F16)'),
           AdminProductsPage(),
-          _PlaceholderAdminPage(title: 'Verifikasi Pembayaran (F10)'),
+          PaymentVerificationPage(),
           AdminOrdersPage(),
           CategoryPage(),
         ],
