@@ -1,22 +1,29 @@
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/api_constants.dart';
+import '../../core/services/storage_service.dart';
 import 'app_user.dart';
 
 /// Layanan autentikasi F01: Firebase Auth/Google Sign-In di sisi aplikasi,
 /// lalu Firebase ID Token ditukar ke REST API untuk mendapatkan token sesi
 /// dan data user beserta role-nya.
 ///
-/// Token sesi dan data user disimpan di [SharedPreferences] supaya pengguna
-/// tetap login saat aplikasi dibuka kembali (sesuai PRD F01).
+/// Token sesi dan data user disimpan di [SharedPreferences] dan
+/// [StorageService] supaya pengguna tetap login saat aplikasi dibuka kembali
+/// dan layanan fitur lain tetap dapat membaca token melalui [getApiToken].
 class AuthService {
+  AuthService({StorageService? storage})
+      : _storage = storage ?? StorageService();
+
   static bool _googleReady = false;
+  final StorageService _storage;
 
   /// Token sesi REST API yang sedang aktif (null bila belum login).
   static String? apiToken;
@@ -48,33 +55,67 @@ class AuthService {
 
   Future<AppUser> loginWithGoogle() async {
     if (!_googleReady) {
-      await GoogleSignIn.instance.initialize();
+      await GoogleSignIn.instance.initialize(
+        serverClientId:
+            '503267106241-l3c9feejr8hrmemi2ljsql3dr2e6ugnj.apps.googleusercontent.com',
+      );
+
       _googleReady = true;
     }
+
     final account = await GoogleSignIn.instance.authenticate();
-    final credential = GoogleAuthProvider.credential(
-      idToken: account.authentication.idToken,
-    );
+    final idToken = account.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw const GoogleSignInException(
+        code: GoogleSignInExceptionCode.unknownError,
+        description:
+            'ID token Google kosong. Pastikan Web Client ID & SHA-1 Android sudah benar di Firebase Console.',
+      );
+    }
+
+    final credential = GoogleAuthProvider.credential(idToken: idToken);
     await _auth.signInWithCredential(credential);
     return _loginKeApi();
   }
 
+  /// Menukar Firebase ID token menjadi token Sanctum Laravel dan menyimpannya.
+  Future<String?> exchangeFirebaseToken() async {
+    if (Firebase.apps.isEmpty || _auth.currentUser == null) return null;
+    try {
+      await _loginKeApi();
+      return apiToken;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Mengambil token Sanctum tersimpan; jika belum ada, tukar otomatis dari Firebase.
+  Future<String?> getApiToken() async {
+    if (apiToken != null && apiToken!.isNotEmpty) {
+      return apiToken;
+    }
+    final saved = await _storage.getApiToken();
+    if (saved != null && saved.isNotEmpty) {
+      apiToken = saved;
+      return saved;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final prefToken = prefs.getString(_tokenKey);
+    if (prefToken != null && prefToken.isNotEmpty) {
+      apiToken = prefToken;
+      await _storage.saveApiToken(prefToken);
+      return prefToken;
+    }
+    return exchangeFirebaseToken();
+  }
+
   /// Memulihkan sesi tersimpan saat aplikasi dibuka.
-  ///
-  /// Mengembalikan [AppUser] bila sesi masih ada, atau null bila belum login
-  /// / sesi sudah tidak valid (401 dari API, sesi lokal dihapus).
-  ///
-  /// Bila server tidak terjangkau (offline/timeout), user tersimpan tetap
-  /// dikembalikan agar pengguna tidak terkunci di luar aplikasi hanya karena
-  /// koneksi; token akan divalidasi ulang oleh endpoint yang dipanggil
-  /// berikutnya.
   Future<AppUser?> restoreSession() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString(_tokenKey);
     final userJson = prefs.getString(_userKey);
     if (token == null || token.isEmpty || userJson == null) {
-      apiToken = null;
-      currentUser = null;
+      await _clearSession(prefs);
       return null;
     }
 
@@ -90,6 +131,7 @@ class AuthService {
 
     apiToken = token;
     currentUser = savedUser;
+    await _storage.saveApiToken(token);
 
     try {
       final res = await http
@@ -111,7 +153,6 @@ class AuthService {
           return user;
         }
       }
-      // Respons lain yang tidak terduga: pakai sesi tersimpan.
       return savedUser;
     } catch (e) {
       debugPrint('Validasi sesi gagal (offline?): $e');
@@ -132,7 +173,6 @@ class AuthService {
             )
             .timeout(const Duration(seconds: 10));
       } catch (e) {
-        // Logout lokal tetap dilanjutkan walau API tidak terjangkau.
         debugPrint('Logout API gagal, lanjut logout lokal: $e');
       }
     }
@@ -142,21 +182,14 @@ class AuthService {
 
     try {
       if (_googleReady) await GoogleSignIn.instance.signOut();
-    } catch (_) {
-      // Abaikan: sesi Firebase tetap di-sign-out di bawah.
-    }
+    } catch (_) {}
     try {
-      await _auth.signOut();
-    } catch (_) {
-      // Firebase mungkin belum terinisialisasi; sesi lokal sudah dibersihkan.
-    }
+      if (Firebase.apps.isNotEmpty) await _auth.signOut();
+    } catch (_) {}
   }
 
-  /// Menukar Firebase ID Token dengan token sesi + user dari REST API,
-  /// lalu menyimpannya secara lokal.
   Future<AppUser> _loginKeApi() async {
     try {
-      // true = minta token baru, supaya nama saat register ikut terkirim
       final idToken = await _auth.currentUser!.getIdToken(true);
       final res = await http
           .post(
@@ -184,15 +217,15 @@ class AuthService {
 
       apiToken = token;
       currentUser = user;
+      await _storage.saveApiToken(token);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_tokenKey, token);
       await prefs.setString(_userKey, jsonEncode(user.toJson()));
       return user;
     } catch (e) {
       debugPrint('Login ke API gagal: $e');
-      // Jangan tinggalkan sesi Firebase menggantung bila API menolak.
       try {
-        await _auth.signOut();
+        if (Firebase.apps.isNotEmpty) await _auth.signOut();
       } catch (_) {}
       final prefs = await SharedPreferences.getInstance();
       await _clearSession(prefs);
@@ -203,6 +236,7 @@ class AuthService {
   Future<void> _clearSession(SharedPreferences prefs) async {
     apiToken = null;
     currentUser = null;
+    await _storage.deleteApiToken();
     await prefs.remove(_tokenKey);
     await prefs.remove(_userKey);
   }
@@ -215,7 +249,6 @@ class AuthService {
     };
   }
 
-  /// User bisa berada di `user` (respons login) atau `data` (respons /me).
   AppUser? _parseUser(dynamic decoded) {
     if (decoded is! Map) return null;
     final raw = decoded['user'] ?? decoded['data'];
@@ -229,9 +262,7 @@ class AuthService {
     try {
       final decoded = jsonDecode(body);
       if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {
-      // Body bukan JSON; pesan error memakai fallback.
-    }
+    } catch (_) {}
     return null;
   }
 

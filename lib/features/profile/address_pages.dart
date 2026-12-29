@@ -1,5 +1,10 @@
 // F02 - Daftar & Form Alamat Pengiriman (Wesly)
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
 import '../../common.dart';
 import '../catalog/catalog_page.dart' show unwrapData;
@@ -11,7 +16,7 @@ class AddressModel {
     required this.recipientName,
     required this.phone,
     required this.address,
-    required this.city,
+    required this.province,
     required this.district,
     required this.postalCode,
     this.latitude,
@@ -19,7 +24,13 @@ class AddressModel {
     this.isDefault = false,
   });
   final int id;
-  final String label, recipientName, phone, address, city, district, postalCode;
+  final String label,
+      recipientName,
+      phone,
+      address,
+      province,
+      district,
+      postalCode;
   final double? latitude, longitude;
   final bool isDefault;
 
@@ -29,7 +40,7 @@ class AddressModel {
     recipientName: j['recipient_name']?.toString() ?? '',
     phone: j['phone']?.toString() ?? '',
     address: j['address']?.toString() ?? '',
-    city: j['city']?.toString() ?? '',
+    province: j['province']?.toString() ?? j['city']?.toString() ?? '',
     district: j['district']?.toString() ?? '',
     postalCode: j['postal_code']?.toString() ?? '',
     latitude: (j['latitude'] as num?)?.toDouble(),
@@ -214,7 +225,7 @@ class _AddressListPageState extends State<AddressListPage> {
                         const SizedBox(height: 6),
                         Text('${a.recipientName} • ${a.phone}'),
                         Text(
-                          '${a.address}, ${a.district}, ${a.city} ${a.postalCode}',
+                          '${a.address}, ${a.district}, ${a.province} ${a.postalCode}',
                           style: const TextStyle(color: Colors.black54),
                         ),
                         const SizedBox(height: 8),
@@ -263,13 +274,16 @@ class _AddressFormPageState extends State<AddressFormPage> {
   final _recipient = TextEditingController();
   final _phone = TextEditingController();
   final _detail = TextEditingController();
-  final _city = TextEditingController();
+  final _province = TextEditingController();
   final _district = TextEditingController();
   final _postal = TextEditingController();
   final _lat = TextEditingController();
   final _lng = TextEditingController();
-  bool _isDefault = false, _saving = false;
-  Offset _pin = const Offset(0.5, 0.5); // posisi relatif 0..1 di area peta
+  final _mapController = MapController();
+  bool _isDefault = false, _saving = false, _resolvingAddress = false;
+  int _geocodeSeq = 0;
+  LatLng _selectedPoint = const LatLng(_baseLat, _baseLng);
+  double _zoom = 15;
 
   @override
   void initState() {
@@ -280,28 +294,25 @@ class _AddressFormPageState extends State<AddressFormPage> {
       _recipient.text = a.recipientName;
       _phone.text = a.phone;
       _detail.text = a.address;
-      _city.text = a.city;
+      _province.text = a.province;
       _district.text = a.district;
       _postal.text = a.postalCode;
       _isDefault = a.isDefault;
-      _setCoords(
-        a.latitude ?? _baseLat,
-        a.longitude ?? _baseLng,
-        fromPin: false,
-      );
+      _setCoords(a.latitude ?? _baseLat, a.longitude ?? _baseLng);
     } else {
-      _setCoords(_baseLat, _baseLng, fromPin: false);
+      _setCoords(_baseLat, _baseLng);
     }
   }
 
   @override
   void dispose() {
+    _mapController.dispose();
     for (final c in [
       _label,
       _recipient,
       _phone,
       _detail,
-      _city,
+      _province,
       _district,
       _postal,
       _lat,
@@ -312,31 +323,107 @@ class _AddressFormPageState extends State<AddressFormPage> {
     super.dispose();
   }
 
-  // Area peta mewakili ±0.02 derajat di sekitar titik awal.
-  void _setCoords(double lat, double lng, {required bool fromPin}) {
+  void _setCoords(double lat, double lng, {bool moveMap = false}) {
+    _selectedPoint = LatLng(lat, lng);
     _lat.text = lat.toStringAsFixed(6);
     _lng.text = lng.toStringAsFixed(6);
-    if (!fromPin) {
-      _pin = Offset(
-        (0.5 + (lng - _baseLng) / 0.04).clamp(0.05, 0.95),
-        (0.5 - (lat - _baseLat) / 0.04).clamp(0.05, 0.95),
-      );
+    if (moveMap) {
+      _mapController.move(_selectedPoint, _zoom);
     }
   }
 
-  void _pinMoved(Offset pos, Size size) {
-    final rel = Offset(
-      (pos.dx / size.width).clamp(0.0, 1.0),
-      (pos.dy / size.height).clamp(0.0, 1.0),
-    );
+  void _onCoordFieldChanged(String _) {
+    final lat = double.tryParse(_lat.text);
+    final lng = double.tryParse(_lng.text);
+    if (lat == null ||
+        lng == null ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180) {
+      return;
+    }
     setState(() {
-      _pin = rel;
-      _setCoords(
-        _baseLat + (0.5 - rel.dy) * 0.04,
-        _baseLng + (rel.dx - 0.5) * 0.04,
-        fromPin: true,
-      );
+      _selectedPoint = LatLng(lat, lng);
     });
+    _mapController.move(_selectedPoint, _zoom);
+  }
+
+  void _zoomBy(double delta) {
+    _zoom = (_zoom + delta).clamp(3.0, 19.0);
+    _mapController.move(_mapController.camera.center, _zoom);
+  }
+
+  Future<void> _reverseGeocode(double lat, double lng) async {
+    final seq = ++_geocodeSeq;
+    setState(() => _resolvingAddress = true);
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'format': 'jsonv2',
+        'lat': lat.toString(),
+        'lon': lng.toString(),
+        'accept-language': 'id',
+        'addressdetails': '1',
+      });
+      final res = await http
+          .get(
+            uri,
+            headers: const {
+              'User-Agent': 'projectpam-app/1.0 (com.example.projectpam)',
+            },
+          )
+          .timeout(const Duration(seconds: 8));
+      if (!mounted || seq != _geocodeSeq) return;
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final addr = (data['address'] as Map?)?.cast<String, dynamic>() ?? {};
+        final road = addr['road']?.toString() ?? '';
+        final house = addr['house_number']?.toString() ?? '';
+        final streetParts = <String>[
+          if (road.isNotEmpty) road,
+          if (house.isNotEmpty) 'No. $house',
+        ];
+        final street = streetParts.isNotEmpty
+            ? streetParts.join(' ')
+            : (addr['neighbourhood'] ??
+                      addr['hamlet'] ??
+                      addr['village'] ??
+                      addr['suburb'] ??
+                      '')
+                  .toString();
+        final province =
+            (addr['state'] ?? addr['province'] ?? addr['region'] ?? '')
+                .toString();
+        final district =
+            (addr['city_district'] ??
+                    addr['district'] ??
+                    addr['suburb'] ??
+                    addr['county'] ??
+                    addr['city'] ??
+                    addr['town'] ??
+                    addr['village'] ??
+                    '')
+                .toString();
+        final postcode = (addr['postcode'] ?? '').toString();
+
+        setState(() {
+          if (street.isNotEmpty) {
+            _detail.text = street;
+          } else if ((data['display_name']?.toString() ?? '').isNotEmpty) {
+            _detail.text = data['display_name'].toString().split(',').first;
+          }
+          if (province.isNotEmpty) _province.text = province;
+          if (district.isNotEmpty) _district.text = district;
+          if (postcode.isNotEmpty) _postal.text = postcode;
+        });
+      }
+    } catch (_) {
+      // Gagal mengambil alamat otomatis — pengguna tetap bisa mengisi manual.
+    } finally {
+      if (mounted && seq == _geocodeSeq) {
+        setState(() => _resolvingAddress = false);
+      }
+    }
   }
 
   Future<void> _save() async {
@@ -345,7 +432,7 @@ class _AddressFormPageState extends State<AddressFormPage> {
       'Nama penerima': _recipient,
       'Telepon': _phone,
       'Detail alamat': _detail,
-      'Kota': _city,
+      'Provinsi': _province,
       'Kecamatan': _district,
       'Kode pos': _postal,
     };
@@ -369,7 +456,7 @@ class _AddressFormPageState extends State<AddressFormPage> {
       'recipient_name': _recipient.text.trim(),
       'phone': _phone.text.trim(),
       'address': _detail.text.trim(),
-      'city': _city.text.trim(),
+      'province': _province.text.trim(),
       'district': _district.text.trim(),
       'postal_code': _postal.text.trim(),
       'latitude': lat,
@@ -393,18 +480,23 @@ class _AddressFormPageState extends State<AddressFormPage> {
     }
   }
 
-  Widget _field(TextEditingController c, String label, {TextInputType? type}) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: TextField(
-          controller: c,
-          keyboardType: type,
-          decoration: InputDecoration(
-            labelText: label,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-      );
+  Widget _field(
+    TextEditingController c,
+    String label, {
+    TextInputType? type,
+    ValueChanged<String>? onChanged,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextField(
+      controller: c,
+      keyboardType: type,
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -412,60 +504,133 @@ class _AddressFormPageState extends State<AddressFormPage> {
       backgroundColor: const Color(0xFFF4F7F8),
       appBar: Header(
         widget.address == null ? 'Tambah Alamat' : 'Ubah Alamat',
-        'Geser pin untuk menentukan titik lokasi',
+        'Ketuk peta untuk menentukan titik lokasi',
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Peta visual sederhana tanpa Google Maps SDK/API key: pin bisa
-          // digeser/diketuk, koordinat ikut berubah dan bisa diedit manual.
-          LayoutBuilder(
-            builder: (c, constraints) {
-              final size = Size(constraints.maxWidth, 200);
-              return GestureDetector(
-                onTapDown: (d) => _pinMoved(d.localPosition, size),
-                onPanUpdate: (d) => _pinMoved(d.localPosition, size),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    height: 200,
-                    child: Stack(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: 240,
+              child: Stack(
+                children: [
+                  FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: _selectedPoint,
+                      initialZoom: _zoom,
+                      onTap: (_, point) {
+                        setState(() {
+                          _setCoords(point.latitude, point.longitude);
+                        });
+                        _reverseGeocode(point.latitude, point.longitude);
+                      },
+                      onPositionChanged: (camera, _) {
+                        _zoom = camera.zoom;
+                      },
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.example.projectpam',
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: _selectedPoint,
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.topCenter,
+                            child: const Icon(
+                              Icons.location_pin,
+                              size: 40,
+                              color: red,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: Column(
                       children: [
-                        Positioned.fill(
-                          child: CustomPaint(painter: _MapPainter()),
-                        ),
-                        Positioned(
-                          left: _pin.dx * size.width - 18,
-                          top: _pin.dy * size.height - 36,
-                          child: const Icon(
-                            Icons.location_pin,
-                            size: 36,
-                            color: red,
+                        Material(
+                          color: Colors.white,
+                          shape: const CircleBorder(),
+                          elevation: 2,
+                          child: IconButton(
+                            icon: const Icon(Icons.add, size: 20),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 34,
+                              height: 34,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: () => _zoomBy(1),
                           ),
                         ),
-                        const Positioned(
-                          left: 10,
-                          bottom: 8,
-                          child: Chip(
-                            label: Text(
-                              'Geser pin ke lokasi alamat',
-                              style: TextStyle(fontSize: 11),
+                        const SizedBox(height: 6),
+                        Material(
+                          color: Colors.white,
+                          shape: const CircleBorder(),
+                          elevation: 2,
+                          child: IconButton(
+                            icon: const Icon(Icons.remove, size: 20),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 34,
+                              height: 34,
                             ),
-                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            onPressed: () => _zoomBy(-1),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-              );
-            },
+                  const Positioned(
+                    left: 10,
+                    bottom: 8,
+                    child: Chip(
+                      label: Text(
+                        'Ketuk peta untuk memindahkan pin',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
             'Koordinat: ${_lat.text}, ${_lng.text}',
             style: const TextStyle(color: Colors.black54),
           ),
+          if (_resolvingAddress)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: teal,
+                    ),
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Mengambil detail alamat dari titik peta...',
+                    style: TextStyle(fontSize: 12, color: teal),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 16),
           Box(
             child: Column(
@@ -474,7 +639,7 @@ class _AddressFormPageState extends State<AddressFormPage> {
                 _field(_recipient, 'Nama Penerima'),
                 _field(_phone, 'Nomor Telepon', type: TextInputType.phone),
                 _field(_detail, 'Detail Alamat'),
-                _field(_city, 'Kota'),
+                _field(_province, 'Provinsi'),
                 _field(_district, 'Kecamatan'),
                 _field(_postal, 'Kode Pos', type: TextInputType.number),
                 Row(
@@ -487,6 +652,7 @@ class _AddressFormPageState extends State<AddressFormPage> {
                           decimal: true,
                           signed: true,
                         ),
+                        onChanged: _onCoordFieldChanged,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -498,6 +664,7 @@ class _AddressFormPageState extends State<AddressFormPage> {
                           decimal: true,
                           signed: true,
                         ),
+                        onChanged: _onCoordFieldChanged,
                       ),
                     ),
                   ],
@@ -526,41 +693,4 @@ class _AddressFormPageState extends State<AddressFormPage> {
       ),
     );
   }
-}
-
-class _MapPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFFE8F1E9),
-    );
-    final road = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 14;
-    final line = Paint()
-      ..color = const Color(0xFFCBD5E1)
-      ..strokeWidth = 1;
-    for (var i = 1; i < 5; i++) {
-      final y = size.height * i / 5;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), road);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
-      final x = size.width * i / 5;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), road);
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
-    }
-    canvas.drawLine(
-      Offset(0, size.height * 0.8),
-      Offset(size.width, size.height * 0.2),
-      Paint()
-        ..color = const Color(0xFFFDE68A)
-        ..strokeWidth = 10,
-    );
-    final park = Paint()..color = const Color(0xFFBBF7D0);
-    canvas.drawCircle(Offset(size.width * 0.18, size.height * 0.25), 34, park);
-    canvas.drawCircle(Offset(size.width * 0.85, size.height * 0.75), 26, park);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

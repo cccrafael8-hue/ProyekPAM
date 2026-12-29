@@ -6,10 +6,10 @@ import '../../common.dart';
 import '../catalog/catalog_page.dart';
 import '../profile/profile_page.dart';
 import '../../f07_keranjang.dart';
-import '../../f09_pembayaran.dart';
 import '../../f13_notifikasi.dart';
+import '../orders/pages/customer_orders_page.dart';
 
-/// Beranda pelanggan: Katalog (F05), Keranjang (F07), Pesanan (F09),
+/// Beranda pelanggan: Katalog (F05), Keranjang (F07), Pesanan (F12),
 /// Notifikasi (F13), dan Akun & Profil (F02).
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -70,7 +70,7 @@ class _HomePageState extends State<HomePage> {
     final pages = [
       const CatalogPage(),
       CartPage(onOrdered: () => setState(() => tab = 2)),
-      const PaymentPage(),
+      const CustomerOrdersPage(),
       NotificationPage(onRead: check),
       const ProfilePage(),
     ];

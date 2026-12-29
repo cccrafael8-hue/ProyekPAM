@@ -12,7 +12,20 @@
           "package_name": "com.example.projectpam"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "503267106241-ipvf7o011kq440ehg7c5sneoc1f9e4h2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.projectpam",
+            "certificate_hash": "5111ac2c8157ec580936d8a6fe69ed69cd4a5530"
+          }
+        },
+        {
+          "client_id": "503267106241-l3c9feejr8hrmemi2ljsql3dr2e6ugnj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyABc9DT_rahdeEOKsMnv-Idzvi33absKi8"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "503267106241-l3c9feejr8hrmemi2ljsql3dr2e6ugnj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -42,7 +42,11 @@ class _LoginPageState extends State<LoginPage> {
       );
     } on GoogleSignInException catch (e) {
       if (e.code != GoogleSignInExceptionCode.canceled) {
-        _showError('Google Sign-In gagal. Coba lagi.');
+        final detail = e.description ?? '';
+        _showError(
+          'Google Sign-In gagal (${e.code.name})'
+          '${detail.isNotEmpty ? ': $detail' : ''}',
+        );
       }
     } on FirebaseAuthException catch (e) {
       _showError(_pesanErrorFirebase(e));

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../f03_kategori.dart';
+import '../../features/dashboard/pages/admin_dashboard_page.dart';
 import '../../features/orders/pages/admin_orders_page.dart';
 import '../../features/payments/payment_verification_page.dart';
 import '../../features/products/pages/admin/admin_products_page.dart';
@@ -42,12 +43,17 @@ class _AdminShellState extends State<AdminShell> {
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: const [
-          _PlaceholderAdminPage(title: 'Dashboard Penjualan (F16)'),
-          AdminProductsPage(),
-          PaymentVerificationPage(),
-          AdminOrdersPage(),
-          CategoryPage(),
+        children: [
+          AdminDashboardPage(
+            onTapPendingVerification: () => setState(() => _currentIndex = 2),
+            onTapReadyToShip: () => setState(() => _currentIndex = 3),
+            onTapCompleted: () => setState(() => _currentIndex = 3),
+            onTapCancelled: () => setState(() => _currentIndex = 3),
+          ),
+          const AdminProductsPage(),
+          const PaymentVerificationPage(),
+          const AdminOrdersPage(),
+          const CategoryPage(),
         ],
       ),
       bottomNavigationBar: Container(
@@ -109,27 +115,4 @@ class _AdminShellState extends State<AdminShell> {
 class _AdminTabItem {
   const _AdminTabItem({required this.label});
   final String label;
-}
-
-class _PlaceholderAdminPage extends StatelessWidget {
-  const _PlaceholderAdminPage({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Center(
-        child: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
 }

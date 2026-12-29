@@ -2,10 +2,13 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
+import '../../auth/auth_service.dart';
 import '../models/product_model.dart';
 
 class AdminProductService {
-  AdminProductService({ApiClient? client}) : _client = client ?? ApiClient();
+  AdminProductService({ApiClient? client})
+      : _client = client ??
+            ApiClient(tokenProvider: AuthService().getApiToken);
 
   final ApiClient _client;
 
