@@ -34,6 +34,27 @@ class ApiConstants {
   static String orderItemReview(int orderItemId) =>
       '/order-items/$orderItemId/review';
 
+  // F05 - Katalog & Pencarian Produk
+  static const String catalog = '/catalog';
+  static const String categories = '/categories';
+
+  // F02 - Kelola Profil & Alamat
+  static const String profile = '/profile';
+  static const String profilePhoto = '/profile/photo';
+  static const String addresses = '/addresses';
+  static String addressDetail(int id) => '/addresses/$id';
+  static String addressDefault(int id) => '/addresses/$id/default';
+
+  // F10 - Verifikasi Pembayaran (Admin)
+  static const String adminPayments = '/admin/payments';
+  static String adminPaymentDetail(int id) => '/admin/payments/$id';
+  static String adminPaymentApprove(int id) => '/admin/payments/$id/approve';
+  static String adminPaymentReject(int id) => '/admin/payments/$id/reject';
+
+  // F15 - Unduh Invoice
+  static const String latestOrder = '/orders/latest';
+  static String orderInvoice(int id) => '/orders/$id/invoice';
+
   // F11 - Kelola Status Pesanan (Admin)
   static const String adminOrders = '/admin/orders';
   static String adminOrderDetail(int id) => '/admin/orders/$id';
