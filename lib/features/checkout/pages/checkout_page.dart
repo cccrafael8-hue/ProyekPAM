@@ -169,16 +169,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
     }
   }
 
-  Future<void> _onTapVoucher() async {
-    final result = await showVoucherSheet(
-      context,
-      currentCode: _provider.voucherCode,
-    );
-    if (result != null && mounted) {
-      await _provider.applyVoucher(result.isEmpty ? null : result);
-    }
-  }
-
   Future<void> _onSubmitOrder() async {
     try {
       final order = await _provider.submitOrder();
@@ -340,8 +330,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
           _buildAddressCard(address),
           const SizedBox(height: 12),
           _buildCourierCard(courier, summary),
-          const SizedBox(height: 12),
-          _buildVoucherCard(summary),
           const SizedBox(height: 12),
           _buildSummaryCard(summary),
           if (_provider.isPreviewMode) ...[
@@ -505,58 +493,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
-  Widget _buildVoucherCard(CheckoutSummaryModel? summary) {
-    final voucher = summary?.voucher;
-    final hasVoucher = voucher != null && voucher.discountAmount > 0;
-
-    return Material(
-      color: AppColors.warningSoft,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: _onTapVoucher,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFFDE68A)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Voucher Promo (Opsional)',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.warning,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                hasVoucher
-                    ? 'Hemat ${formatRupiah(voucher.discountAmount)} • Kode: ${voucher.code}'
-                    : 'Ketuk untuk memasukkan kode voucher promo',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildSummaryCard(CheckoutSummaryModel? summary) {
     final totalQty = summary?.totalQty ?? 0;
     final totalWeight = summary?.totalWeightGrams ?? 0;
     final subtotal = summary?.subtotal ?? 0;
     final shippingCost = summary?.shippingCost ?? 0;
-    final discount = summary?.discountAmount ?? 0;
-    final total = summary?.total ?? 0;
+    final total = subtotal + shippingCost;
 
     return Container(
       width: double.infinity,
@@ -587,15 +529,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
             label: 'Ongkos Kirim (${totalWeight}g)',
             value: formatRupiah(shippingCost),
           ),
-          if (discount > 0) ...[
-            const SizedBox(height: 8),
-            _SummaryRow(
-              label: 'Potongan Voucher',
-              value: formatRupiah(-discount),
-              labelColor: AppColors.success,
-              valueColor: AppColors.success,
-            ),
-          ],
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Divider(height: 1, color: AppColors.border),
@@ -672,14 +605,10 @@ class _SummaryRow extends StatelessWidget {
   const _SummaryRow({
     required this.label,
     required this.value,
-    this.labelColor = AppColors.textSecondary,
-    this.valueColor = AppColors.textPrimary,
   });
 
   final String label;
   final String value;
-  final Color labelColor;
-  final Color valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -688,18 +617,18 @@ class _SummaryRow extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12.5,
-              color: labelColor,
+              color: AppColors.textSecondary,
             ),
           ),
         ),
         Text(
           value,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
-            color: valueColor,
+            color: AppColors.textPrimary,
           ),
         ),
       ],

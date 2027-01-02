@@ -11,6 +11,17 @@ import '../../core/constants/api_constants.dart';
 import '../../core/services/storage_service.dart';
 import 'app_user.dart';
 
+/// Dilempar ketika user mencoba login dengan email/password yang belum
+/// diverifikasi lewat tautan Firebase Auth.
+class EmailNotVerifiedException implements Exception {
+  const EmailNotVerifiedException(this.email);
+  final String email;
+
+  @override
+  String toString() =>
+      'Email $email belum diverifikasi. Silakan cek kotak masuk atau spam kamu.';
+}
+
 /// Layanan autentikasi F01: Firebase Auth/Google Sign-In di sisi aplikasi,
 /// lalu Firebase ID Token ditukar ke REST API untuk mendapatkan token sesi
 /// dan data user beserta role-nya.
@@ -37,18 +48,45 @@ class AuthService {
   FirebaseAuth get _auth => FirebaseAuth.instance;
 
   Future<AppUser> login(String email, String password) async {
-    await _auth.signInWithEmailAndPassword(email: email, password: password);
+    final cred = await _auth.signInWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    await cred.user?.reload();
+    final refreshed = _auth.currentUser;
+    if (refreshed != null && !refreshed.emailVerified) {
+      throw EmailNotVerifiedException(refreshed.email ?? email);
+    }
     return _loginKeApi();
   }
 
-  Future<AppUser> register(String name, String email, String password) async {
+  /// Mendaftarkan akun baru dan langsung mengirim email verifikasi.
+  /// Akun belum ditukar ke token API sampai email terverifikasi.
+  Future<void> register(String name, String email, String password) async {
     final result = await _auth.createUserWithEmailAndPassword(
       email: email,
       password: password,
     );
     await result.user?.updateDisplayName(name);
-    return _loginKeApi();
+    await result.user?.sendEmailVerification();
   }
+
+  Future<void> resendVerificationEmail() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('Sesi pendaftaran tidak ditemukan. Silakan daftar/masuk ulang.');
+    }
+    await user.sendEmailVerification();
+  }
+
+  Future<bool> checkEmailVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    return _auth.currentUser?.emailVerified ?? false;
+  }
+
+  Future<AppUser> completeVerifiedLogin() => _loginKeApi();
 
   Future<void> resetPassword(String email) =>
       _auth.sendPasswordResetEmail(email: email);

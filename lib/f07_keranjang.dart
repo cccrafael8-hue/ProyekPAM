@@ -4,6 +4,9 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'common.dart';
+import 'features/checkout/models/checkout_model.dart';
+import 'features/checkout/pages/checkout_page.dart';
+import 'f09_pembayaran.dart';
 
 Database? _db;
 
@@ -15,15 +18,19 @@ Future<Database> cartDb() async => _db ??= await openDatabase(
     );
 
 class CartPage extends StatefulWidget {
-  const CartPage({super.key, required this.onOrdered});
+  const CartPage({
+    super.key,
+    required this.onOrdered,
+    this.onBrowseCatalog,
+  });
   final VoidCallback onOrdered;
+  final VoidCallback? onBrowseCatalog;
   @override
   State<CartPage> createState() => _CartPageState();
 }
 
 class _CartPageState extends State<CartPage> {
   List<Map<String, dynamic>> cart = [];
-  List products = [];
   bool busy = false;
 
   int get count => cart.fold(0, (sum, c) => sum + (c['qty'] as int));
@@ -44,38 +51,20 @@ class _CartPageState extends State<CartPage> {
   Future<void> load() async {
     await loadCart(); // tetap tampil walau server mati
     try {
-      final List data = await api('GET', 'products');
+      final res = await api('GET', 'products');
+      final List data = res is List
+          ? res
+          : (res is Map && res['data'] is List ? res['data'] as List : []);
       // samakan harga dan stok keranjang dengan server
       final db = await cartDb();
       for (final pr in data) {
         await db.update('cart', {'price': pr['price'], 'stock': pr['stock']},
             where: 'product_id = ?', whereArgs: [pr['id']]);
       }
-      if (mounted) setState(() => products = data);
       await loadCart();
-    } catch (e) {
-      if (mounted) toast(context, e);
+    } catch (_) {
+      // tetap gunakan data SQLite lokal saat offline
     }
-  }
-
-  Future<void> add(Map product) async {
-    final found = cart.where((c) => c['product_id'] == product['id']);
-    final qty = (found.isEmpty ? 0 : found.first['qty'] as int) + 1;
-    if (qty > product['stock']) {
-      return toast(context, 'Stok hanya ${product['stock']}', orange);
-    }
-    await (await cartDb()).insert(
-        'cart',
-        {
-          'product_id': product['id'],
-          'name': product['name'],
-          'price': product['price'],
-          'stock': product['stock'],
-          'qty': qty,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace);
-    await loadCart();
-    if (mounted) toast(context, 'Berhasil ditambahkan ke keranjang', green);
   }
 
   Future<void> change(Map item, int qty) async {
@@ -99,29 +88,43 @@ class _CartPageState extends State<CartPage> {
     await loadCart();
   }
 
-  // Sementara. Halaman Checkout lengkap adalah F08 (bagian teman).
+  // Lanjut ke halaman Checkout Pesanan lengkap (F08) -> Pembayaran (F09).
   Future<void> checkout() async {
-    final yes = await popup(context,
-        title: 'Buat Pesanan?',
-        message:
-            'Subtotal ${rupiah(subtotal)}\nOngkir JNE ${rupiah(18000)}\nTotal ${rupiah(subtotal + 18000)}',
-        action: 'Buat Pesanan',
-        cancel: 'Batal');
-    if (!yes) return;
-    setState(() => busy = true);
-    try {
-      await api('POST', 'orders', {
-        'items': [
-          for (final c in cart)
-            {'product_id': c['product_id'], 'qty': c['qty']}
-        ]
-      });
-      await (await cartDb()).delete('cart');
-      widget.onOrdered();
-    } catch (e) {
-      if (mounted) toast(context, e);
-    }
-    if (mounted) setState(() => busy = false);
+    final items = cart
+        .map(
+          (c) => CheckoutCartItemInput(
+            productId: (c['product_id'] as num).toInt(),
+            productName: c['name']?.toString() ?? '-',
+            qty: (c['qty'] as num).toInt(),
+            clientPrice: (c['price'] as num).toDouble(),
+            weightGrams: 500,
+          ),
+        )
+        .toList();
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (checkoutCtx) => CheckoutPage(
+          cartItems: items,
+          startInPreviewMode: false,
+          onBackToCart: () => Navigator.pop(checkoutCtx),
+          onOrderCreated: (order) async {
+            await (await cartDb()).delete('cart');
+            await loadCart();
+            if (!checkoutCtx.mounted) return;
+            Navigator.pushReplacement(
+              checkoutCtx,
+              MaterialPageRoute(
+                builder: (_) => PaymentPage(orderId: order.id),
+              ),
+            );
+            widget.onOrdered();
+          },
+        ),
+      ),
+    );
+    if (mounted) await loadCart();
   }
 
   Widget cartItem(Map c) {
@@ -163,29 +166,49 @@ class _CartPageState extends State<CartPage> {
       appBar: Header('Keranjang Belanja', 'Tersimpan lokal (SQLite)',
           action: Text('${cart.length} Item',
               style: const TextStyle(color: teal))),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (cart.isEmpty) const Box(child: Text('Keranjang masih kosong')),
-        for (final c in cart) cartItem(c),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('Tambah produk (contoh, katalog asli F05)',
-              style: TextStyle(fontWeight: FontWeight.bold)),
-        ),
-        for (final pr in products)
-          Box(
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(pr['name']),
-              subtitle: Text(pr['stock'] > 0
-                  ? '${rupiah(pr['price'])} • stok ${pr['stock']}'
-                  : 'Stok Habis'),
-              trailing: IconButton(
-                onPressed: pr['stock'] > 0 ? () => add(pr) : null,
-                icon: const Icon(Icons.add_shopping_cart, color: teal),
+      body: RefreshIndicator(
+        onRefresh: load,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          if (cart.isEmpty)
+            Box(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.shopping_cart_outlined,
+                      size: 52,
+                      color: Colors.black38,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Keranjang Masih Kosong',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Tambahkan produk favoritmu dari katalog untuk mulai berbelanja.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.black54),
+                    ),
+                    if (widget.onBrowseCatalog != null) ...[
+                      const SizedBox(height: 14),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: teal),
+                        onPressed: widget.onBrowseCatalog,
+                        child: const Text('Mulai Belanja'),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-          ),
-      ]),
+          for (final c in cart) cartItem(c),
+        ]),
+      ),
       bottomNavigationBar: Container(
         color: Colors.white,
         padding: const EdgeInsets.all(16),

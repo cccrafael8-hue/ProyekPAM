@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../f03_kategori.dart';
 import '../../features/dashboard/pages/admin_dashboard_page.dart';
+import '../../features/orders/models/admin_order_model.dart';
 import '../../features/orders/pages/admin_orders_page.dart';
 import '../../features/payments/payment_verification_page.dart';
 import '../../features/products/pages/admin/admin_products_page.dart';
@@ -12,7 +13,7 @@ import '../../features/products/pages/admin/admin_products_page.dart';
 class AdminShell extends StatefulWidget {
   const AdminShell({
     super.key,
-    this.initialIndex = 1, // Default ke tab Produk (F04)
+    this.initialIndex = 0, // Default ke tab Dashboard (F16)
   });
 
   final int initialIndex;
@@ -23,13 +24,34 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   late int _currentIndex;
+  String? _ordersInitialStatus;
 
   static const _tabs = [
-    _AdminTabItem(label: 'Dashboard'),
-    _AdminTabItem(label: 'Produk'),
-    _AdminTabItem(label: 'Verifikasi'),
-    _AdminTabItem(label: 'Pesanan'),
-    _AdminTabItem(label: 'Kategori'),
+    _AdminTabItem(
+      label: 'Dashboard',
+      icon: Icons.dashboard_outlined,
+      activeIcon: Icons.dashboard_rounded,
+    ),
+    _AdminTabItem(
+      label: 'Produk',
+      icon: Icons.inventory_2_outlined,
+      activeIcon: Icons.inventory_2_rounded,
+    ),
+    _AdminTabItem(
+      label: 'Verifikasi',
+      icon: Icons.fact_check_outlined,
+      activeIcon: Icons.fact_check_rounded,
+    ),
+    _AdminTabItem(
+      label: 'Pesanan',
+      icon: Icons.receipt_long_outlined,
+      activeIcon: Icons.receipt_long_rounded,
+    ),
+    _AdminTabItem(
+      label: 'Kategori',
+      icon: Icons.category_outlined,
+      activeIcon: Icons.category_rounded,
+    ),
   ];
 
   @override
@@ -46,13 +68,22 @@ class _AdminShellState extends State<AdminShell> {
         children: [
           AdminDashboardPage(
             onTapPendingVerification: () => setState(() => _currentIndex = 2),
-            onTapReadyToShip: () => setState(() => _currentIndex = 3),
-            onTapCompleted: () => setState(() => _currentIndex = 3),
-            onTapCancelled: () => setState(() => _currentIndex = 3),
+            onTapReadyToShip: () => setState(() {
+              _ordersInitialStatus = OrderStatus.diproses;
+              _currentIndex = 3;
+            }),
+            onTapCompleted: () => setState(() {
+              _ordersInitialStatus = OrderStatus.selesai;
+              _currentIndex = 3;
+            }),
+            onTapCancelled: () => setState(() {
+              _ordersInitialStatus = OrderStatus.dibatalkan;
+              _currentIndex = 3;
+            }),
           ),
           const AdminProductsPage(),
           const PaymentVerificationPage(),
-          const AdminOrdersPage(),
+          AdminOrdersPage(initialStatus: _ordersInitialStatus),
           const CategoryPage(),
         ],
       ),
@@ -76,17 +107,14 @@ class _AdminShellState extends State<AdminShell> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? AppColors.primary
-                                : AppColors.borderStrong,
-                            shape: BoxShape.circle,
-                          ),
+                        Icon(
+                          isActive ? tab.activeIcon : tab.icon,
+                          size: 22,
+                          color: isActive
+                              ? AppColors.primary
+                              : AppColors.textMuted,
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           tab.label,
                           style: TextStyle(
@@ -113,6 +141,12 @@ class _AdminShellState extends State<AdminShell> {
 }
 
 class _AdminTabItem {
-  const _AdminTabItem({required this.label});
+  const _AdminTabItem({
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+  });
   final String label;
+  final IconData icon;
+  final IconData activeIcon;
 }

@@ -117,22 +117,11 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Future<void> _latestInvoice() async {
-    try {
-      final order = unwrapData(await api('GET', 'orders/latest'));
-      if (!mounted) return;
-      final id = order is Map ? (order['id'] as num?)?.toInt() : null;
-      if (id == null) {
-        toast(context, 'Belum ada pesanan', orange);
-        return;
-      }
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => InvoicePage(orderId: id)),
-      );
-    } catch (e) {
-      if (mounted) toast(context, 'Belum ada pesanan', orange);
-    }
+  Future<void> _openDownloadInvoice() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const InvoicePickerPage()),
+    );
   }
 
   Future<void> _logout() async {
@@ -287,9 +276,9 @@ class _ProfilePageState extends State<ProfilePage> {
                             Icons.receipt_long_outlined,
                             color: teal,
                           ),
-                          title: const Text('Invoice Pesanan Terakhir'),
+                          title: const Text('Download Invoice'),
                           trailing: const Icon(Icons.chevron_right),
-                          onTap: _latestInvoice,
+                          onTap: _openDownloadInvoice,
                         ),
                       ],
                     ),

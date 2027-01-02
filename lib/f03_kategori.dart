@@ -115,7 +115,44 @@ class _CategoryPageState extends State<CategoryPage> {
           : RefreshIndicator(
               onRefresh: load,
               child: ListView(padding: const EdgeInsets.all(16), children: [
-                if (items.isEmpty) const Text('Belum ada kategori'),
+                if (items.isEmpty)
+                  Box(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.category_outlined,
+                            size: 52,
+                            color: Colors.black38,
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Belum Ada Kategori',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Tambahkan kategori produk agar tampil di filter katalog pelanggan.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.black54),
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: indigo,
+                            ),
+                            onPressed: form,
+                            icon: const Icon(Icons.add),
+                            label: const Text('Tambah Kategori'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 for (final c in items)
                   Box(
                     child: ListTile(

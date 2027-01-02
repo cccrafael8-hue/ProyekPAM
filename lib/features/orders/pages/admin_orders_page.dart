@@ -11,10 +11,13 @@ import 'admin_order_detail_page.dart';
 /// Halaman Kelola Status Pesanan admin (F11): daftar pesanan dengan
 /// pencarian dan filter status.
 class AdminOrdersPage extends StatefulWidget {
-  const AdminOrdersPage({super.key, this.service});
+  const AdminOrdersPage({super.key, this.service, this.initialStatus});
 
   /// Opsional, untuk pengujian.
   final AdminOrderService? service;
+
+  /// Filter status awal (mis. saat dibuka dari kartu Dashboard F16).
+  final String? initialStatus;
 
   @override
   State<AdminOrdersPage> createState() => _AdminOrdersPageState();
@@ -32,7 +35,18 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
   @override
   void initState() {
     super.initState();
+    _statusFilter = widget.initialStatus;
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminOrdersPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialStatus != oldWidget.initialStatus &&
+        widget.initialStatus != _statusFilter) {
+      setState(() => _statusFilter = widget.initialStatus);
+      _load();
+    }
   }
 
   @override

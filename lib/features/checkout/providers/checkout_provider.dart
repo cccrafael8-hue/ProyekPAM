@@ -66,10 +66,13 @@ class CheckoutProvider extends ChangeNotifier {
         _couriers = await _service.fetchCouriers();
       } on ApiException catch (e) {
         courierError = e.message;
-        _couriers = [];
+        _couriers = CheckoutService.defaultCouriers;
       } catch (_) {
         courierError = 'Gagal memuat jasa pengiriman.';
-        _couriers = [];
+        _couriers = CheckoutService.defaultCouriers;
+      }
+      if (_couriers.isEmpty) {
+        _couriers = CheckoutService.defaultCouriers;
       }
 
       if (_addresses.isNotEmpty) {
@@ -390,6 +393,9 @@ class CheckoutProvider extends ChangeNotifier {
       _errorMessage = null;
     } on ApiException catch (e) {
       _errorMessage = e.message;
+      _recalculatePreviewSummary();
+    } catch (_) {
+      _recalculatePreviewSummary();
     } finally {
       notifyListeners();
     }

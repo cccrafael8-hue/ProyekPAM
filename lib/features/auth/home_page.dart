@@ -69,8 +69,13 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final pages = [
       const CatalogPage(),
-      CartPage(onOrdered: () => setState(() => tab = 2)),
-      const CustomerOrdersPage(),
+      CartPage(
+        onOrdered: () => setState(() => tab = 2),
+        onBrowseCatalog: () => setState(() => tab = 0),
+      ),
+      CustomerOrdersPage(
+        onStartShopping: () => setState(() => tab = 0),
+      ),
       NotificationPage(onRead: check),
       const ProfilePage(),
     ];

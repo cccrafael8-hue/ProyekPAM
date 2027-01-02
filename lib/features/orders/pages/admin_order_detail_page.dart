@@ -609,20 +609,32 @@ class _AdminOrderDetailPageState extends State<AdminOrderDetailPage> {
       );
     } else if (order.status == OrderStatus.dikirim) {
       children.add(
-        FilledButton(
-          onPressed: _updating
-              ? null
-              : () => _updateStatus(OrderStatus.selesai),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            minimumSize: const Size.fromHeight(52),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFDBEAFE),
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: Text(
-            _updating ? 'Memproses...' : 'Tandai Selesai',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          child: const Row(
+            children: [
+              Icon(
+                Icons.local_shipping_outlined,
+                color: Color(0xFF1D4ED8),
+                size: 20,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Menunggu pelanggan menekan tombol "Terima Barang" untuk menyelesaikan pesanan.',
+                  style: TextStyle(
+                    color: Color(0xFF1E3A8A),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -676,7 +688,7 @@ class _AdminOrderDetailPageState extends State<AdminOrderDetailPage> {
           ),
           SizedBox(height: 6),
           Text(
-            'Diproses → Dikirim → Selesai.\n'
+            'Diproses → Dikirim (Admin) → Selesai (dikonfirmasi Pelanggan).\n'
             'Pembatalan mengembalikan stok otomatis.',
             style: TextStyle(color: AppColors.textSecondary, height: 1.45),
           ),

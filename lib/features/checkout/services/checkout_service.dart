@@ -12,8 +12,20 @@ class CheckoutService {
   final ApiClient _client;
 
   Future<List<CheckoutAddressModel>> fetchAddresses() async {
-    final response = await _client.get(ApiConstants.customerAddresses);
-    final list = _extractList(response['data']);
+    try {
+      final response = await _client.get(ApiConstants.customerAddresses);
+      final list = _extractList(response['data'] ?? response);
+      if (list.isNotEmpty) {
+        return list
+            .whereType<Map<String, dynamic>>()
+            .map(CheckoutAddressModel.fromJson)
+            .toList();
+      }
+    } catch (_) {
+      // Fallback ke endpoint F02 /addresses bila /customer/addresses tidak tersedia.
+    }
+    final response = await _client.get(ApiConstants.addresses);
+    final list = _extractList(response['data'] ?? response);
     return list
         .whereType<Map<String, dynamic>>()
         .map(CheckoutAddressModel.fromJson)
@@ -74,13 +86,43 @@ class CheckoutService {
     await _client.delete(ApiConstants.customerAddressDetail(id));
   }
 
+  static const List<ShippingCourierModel> defaultCouriers = [
+    ShippingCourierModel(
+      id: 1,
+      code: 'jne_reg',
+      name: 'JNE Reguler',
+      etd: '2–3 hari',
+      ratePerKg: 18000,
+    ),
+    ShippingCourierModel(
+      id: 2,
+      code: 'jnt_exp',
+      name: 'J&T Express',
+      etd: '2–4 hari',
+      ratePerKg: 16000,
+    ),
+    ShippingCourierModel(
+      id: 3,
+      code: 'sicepat_fast',
+      name: 'SiCepat Best',
+      etd: '1 hari',
+      ratePerKg: 28000,
+    ),
+  ];
+
   Future<List<ShippingCourierModel>> fetchCouriers() async {
-    final response = await _client.get(ApiConstants.publicCouriers);
-    final list = _extractList(response['data']);
-    return list
-        .whereType<Map<String, dynamic>>()
-        .map(ShippingCourierModel.fromJson)
-        .toList();
+    for (final endpoint in [ApiConstants.publicCouriers, '/couriers']) {
+      try {
+        final response = await _client.get(endpoint);
+        final list = _extractList(response['data'] ?? response);
+        final parsed = list
+            .whereType<Map<String, dynamic>>()
+            .map(ShippingCourierModel.fromJson)
+            .toList();
+        if (parsed.isNotEmpty) return parsed;
+      } catch (_) {}
+    }
+    return defaultCouriers;
   }
 
   Future<CheckoutSummaryModel> previewCheckout({

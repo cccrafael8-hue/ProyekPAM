@@ -14,14 +14,22 @@ class CheckoutAddressModel {
   final bool isPrimary;
 
   factory CheckoutAddressModel.fromJson(Map<String, dynamic> json) {
+    final full = json['full_address']?.toString().trim();
+    final parts = [
+      json['address']?.toString(),
+      json['district']?.toString(),
+      json['province']?.toString() ?? json['city']?.toString(),
+      json['postal_code']?.toString(),
+    ].where((e) => e != null && e.trim().isNotEmpty).map((e) => e!.trim()).toList();
     return CheckoutAddressModel(
       id: _toInt(json['id']),
       recipientName: json['recipient_name']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
-      fullAddress: json['full_address']?.toString() ??
-          json['address']?.toString() ??
-          '',
-      isPrimary: json['is_primary'] == true || json['is_primary'] == 1,
+      fullAddress: (full != null && full.isNotEmpty) ? full : parts.join(', '),
+      isPrimary: json['is_primary'] == true ||
+          json['is_primary'] == 1 ||
+          json['is_default'] == true ||
+          json['is_default'] == 1,
     );
   }
 }

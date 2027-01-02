@@ -81,13 +81,13 @@ class _CustomerOrderDetailPageState extends State<CustomerOrderDetailPage> {
           size: 32,
         ),
         title: const Text(
-          'Konfirmasi Pesanan Diterima?',
+          'Terima Barang?',
           textAlign: TextAlign.center,
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
         ),
         content: Text(
           'Pastikan pesanan ${order.orderNumber} sudah diterima dengan lengkap '
-          'dan sesuai. Setelah dikonfirmasi, pesanan akan selesai.',
+          'dan sesuai. Status pesanan akan otomatis berubah menjadi Selesai.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
@@ -100,7 +100,7 @@ class _CustomerOrderDetailPageState extends State<CustomerOrderDetailPage> {
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Ya, Sudah Diterima'),
+            child: const Text('Ya, Terima Barang'),
           ),
         ],
       ),
@@ -148,7 +148,7 @@ class _CustomerOrderDetailPageState extends State<CustomerOrderDetailPage> {
   Future<void> _openPayment() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const PaymentPage()),
+      MaterialPageRoute(builder: (_) => PaymentPage(orderId: _order?.id)),
     );
     if (mounted) {
       _changed = true;
@@ -822,9 +822,7 @@ class _CustomerOrderDetailPageState extends State<CustomerOrderDetailPage> {
                   )
                 : const Icon(Icons.check_circle_outline),
             label: Text(
-              _confirming
-                  ? 'Mengonfirmasi...'
-                  : 'Konfirmasi Pesanan Diterima',
+              _confirming ? 'Memproses...' : 'Terima Barang',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),

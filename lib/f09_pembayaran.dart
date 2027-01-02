@@ -9,7 +9,8 @@ import 'package:image_picker/image_picker.dart';
 import 'common.dart';
 
 class PaymentPage extends StatefulWidget {
-  const PaymentPage({super.key});
+  const PaymentPage({super.key, this.orderId});
+  final int? orderId;
   @override
   State<PaymentPage> createState() => _PaymentPageState();
 }
@@ -19,9 +20,9 @@ class _PaymentPageState extends State<PaymentPage> {
   final sender = TextEditingController();
   Map? order;
   XFile? photo;
+  Uint8List? photoBytes;
   DateTime deadline = DateTime.now();
   Timer? timer;
-  String method = 'manual';
   bool loading = true;
   bool busy = false;
 
@@ -42,17 +43,23 @@ class _PaymentPageState extends State<PaymentPage> {
 
   Future<void> load() async {
     try {
-      final data = await api('GET', 'orders/latest');
+      final path = widget.orderId != null
+          ? 'orders/${widget.orderId}'
+          : 'orders/latest';
+      final data = await api('GET', path);
       if (!mounted) return;
+      final loaded = data is Map
+          ? (data['order'] ?? data['data'] ?? data)
+          : null;
       setState(() {
-        order = data['order'];
+        order = loaded is Map ? loaded : null;
         if (order != null) {
-          deadline = DateTime.now().add(
-            Duration(seconds: order!['seconds_left']),
-          );
+          final secs = (order!['seconds_left'] as num?)?.toInt() ?? 86400;
+          deadline = DateTime.now().add(Duration(seconds: secs));
         }
       });
-      if (order?['status'] == 'Ditolak') await rejected();
+      final statusNorm = _normalizeStatus(order?['status']);
+      if (statusNorm == 'ditolak') await rejected();
     } catch (e) {
       if (mounted) toast(context, e);
     }
@@ -99,13 +106,21 @@ class _PaymentPageState extends State<PaymentPage> {
       maxWidth: 1000,
       imageQuality: 60,
     );
-    if (mounted && file != null) setState(() => photo = file);
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (mounted) {
+      setState(() {
+        photo = file;
+        photoBytes = bytes;
+      });
+    }
   }
 
   Future<void> submit() async {
     if (bank.text.trim().isEmpty ||
         sender.text.trim().isEmpty ||
-        photo == null) {
+        photo == null ||
+        photoBytes == null) {
       return toast(context, 'Isi bank, nama pengirim, dan foto bukti', orange);
     }
     setState(() => busy = true);
@@ -116,9 +131,20 @@ class _PaymentPageState extends State<PaymentPage> {
       );
       req.fields['bank'] = bank.text.trim();
       req.fields['sender'] = sender.text.trim();
-      req.files.add(await http.MultipartFile.fromPath('proof', photo!.path));
+      req.files.add(
+        http.MultipartFile.fromBytes(
+          'proof',
+          photoBytes!,
+          filename: photo!.name,
+        ),
+      );
       await send(req);
-      if (mounted) setState(() => photo = null);
+      if (mounted) {
+        setState(() {
+          photo = null;
+          photoBytes = null;
+        });
+      }
       await load();
     } catch (e) {
       if (mounted) toast(context, e);
@@ -134,88 +160,110 @@ class _PaymentPageState extends State<PaymentPage> {
   }
 
   List<Widget> form() => [
-    SegmentedButton<String>(
-      segments: const [
-        ButtonSegment(value: 'manual', label: Text('Transfer Manual')),
-        ButtonSegment(value: 'midtrans', label: Text('Midtrans Snap')),
-      ],
-      selected: {method},
-      onSelectionChanged: (v) => setState(() => method = v.first),
+    Box(
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text('Rekening Tujuan (BCA)\n5420-8812-9901'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(
+                const ClipboardData(text: '542088129901'),
+              );
+              if (mounted) toast(context, 'Nomor rekening disalin', green);
+            },
+            child: const Text('Salin'),
+          ),
+        ],
+      ),
+    ),
+    TextField(
+      controller: bank,
+      decoration: const InputDecoration(
+        labelText: 'Bank Pengirim',
+        border: OutlineInputBorder(),
+      ),
     ),
     const SizedBox(height: 12),
-    if (method == 'midtrans')
-      const Box(child: Text('Midtrans Snap belum tersedia.'))
-    else ...[
-      Box(
-        child: Row(
+    TextField(
+      controller: sender,
+      decoration: const InputDecoration(
+        labelText: 'Nama Pengirim',
+        border: OutlineInputBorder(),
+      ),
+    ),
+    const SizedBox(height: 12),
+    InkWell(
+      onTap: pick,
+      child: Box(
+        child: Column(
           children: [
-            const Expanded(
-              child: Text('Rekening Tujuan (BCA)\n5420-8812-9901'),
+            Text(
+              photo == null
+                  ? 'Unggah Bukti Transfer'
+                  : 'Terpilih: ${photo!.name}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: teal,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-            TextButton(
-              onPressed: () async {
-                await Clipboard.setData(
-                  const ClipboardData(text: '542088129901'),
-                );
-                if (mounted) toast(context, 'Nomor rekening disalin', green);
-              },
-              child: const Text('Salin'),
-            ),
+            const Text('Pilih dari Galeri atau Kamera (JPG/PNG)'),
           ],
         ),
       ),
-      TextField(
-        controller: bank,
-        decoration: const InputDecoration(
-          labelText: 'Bank Pengirim',
-          border: OutlineInputBorder(),
-        ),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: sender,
-        decoration: const InputDecoration(
-          labelText: 'Nama Pengirim',
-          border: OutlineInputBorder(),
-        ),
-      ),
-      const SizedBox(height: 12),
-      InkWell(
-        onTap: pick,
-        child: Box(
-          child: Column(
-            children: [
-              Text(
-                photo == null
-                    ? 'Unggah Bukti Transfer'
-                    : 'Terpilih: ${photo!.name}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: teal,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Text('Pilih dari Galeri atau Kamera (JPG/PNG)'),
-            ],
-          ),
-        ),
-      ),
-      FilledButton(
-        onPressed: busy ? null : submit,
-        child: Text(busy ? 'Mengirim...' : 'Kirim Bukti Pembayaran'),
-      ),
-    ],
+    ),
+    FilledButton(
+      onPressed: busy ? null : submit,
+      child: Text(busy ? 'Mengirim...' : 'Kirim Bukti Pembayaran'),
+    ),
   ];
+
+  String _normalizeStatus(dynamic raw) {
+    final s = (raw ?? '').toString().trim().toLowerCase().replaceAll(' ', '_');
+    if (s == 'pending_payment' || s == 'pending' || s == 'menunggu_pembayaran') {
+      return 'menunggu_pembayaran';
+    }
+    if (s == 'rejected' || s == 'ditolak') {
+      return 'ditolak';
+    }
+    if (s == 'waiting_verification' || s == 'menunggu_verifikasi') {
+      return 'menunggu_verifikasi';
+    }
+    return s;
+  }
+
+  String _statusDisplay(dynamic raw) {
+    switch (_normalizeStatus(raw)) {
+      case 'menunggu_pembayaran':
+        return 'Menunggu Pembayaran';
+      case 'menunggu_verifikasi':
+        return 'Menunggu Verifikasi';
+      case 'ditolak':
+        return 'Ditolak';
+      default:
+        return (raw ?? '-').toString();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final o = order;
+    final statusNorm = _normalizeStatus(o?['status']);
     final canPay =
         o != null &&
-        (o['status'] == 'Menunggu Pembayaran' || o['status'] == 'Ditolak') &&
+        (statusNorm == 'menunggu_pembayaran' || statusNorm == 'ditolak') &&
         deadline.isAfter(DateTime.now());
+    final orderNumber =
+        o?['number']?.toString() ??
+        o?['order_number']?.toString() ??
+        'Belum ada pesanan';
+    final total = o?['total'] is num
+        ? o!['total'] as num
+        : num.tryParse(o?['total']?.toString() ?? '') ?? 0;
     return Scaffold(
-      appBar: Header('Pembayaran Pesanan', o?['number'] ?? 'Belum ada pesanan'),
+      appBar: Header('Pembayaran Pesanan', orderNumber),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : o == null
@@ -229,7 +277,9 @@ class _PaymentPageState extends State<PaymentPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        canPay ? '${o['status']} • Batas Waktu' : o['status'],
+                        canPay
+                            ? '${_statusDisplay(o['status'])} • Batas Waktu'
+                            : _statusDisplay(o['status']),
                       ),
                       if (canPay)
                         Text(
@@ -240,7 +290,7 @@ class _PaymentPageState extends State<PaymentPage> {
                           ),
                         ),
                       Text(
-                        rupiah(o['total']),
+                        rupiah(total),
                         style: const TextStyle(
                           color: teal,
                           fontWeight: FontWeight.bold,
@@ -250,6 +300,12 @@ class _PaymentPageState extends State<PaymentPage> {
                   ),
                 ),
                 if (canPay) ...form(),
+                if (statusNorm == 'menunggu_verifikasi')
+                  const Box(
+                    child: Text(
+                      'Bukti pembayaran sudah dikirim dan sedang menunggu verifikasi admin.',
+                    ),
+                  ),
               ],
             ),
     );

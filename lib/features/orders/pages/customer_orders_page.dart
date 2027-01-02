@@ -14,9 +14,10 @@ import 'customer_order_detail_page.dart';
 /// Menampilkan daftar pesanan per status dengan filter chip, pull-to-refresh,
 /// serta akses ke detail & linimasa perubahan status.
 class CustomerOrdersPage extends StatefulWidget {
-  const CustomerOrdersPage({super.key, this.service});
+  const CustomerOrdersPage({super.key, this.service, this.onStartShopping});
 
   final CustomerOrderService? service;
+  final VoidCallback? onStartShopping;
 
   @override
   State<CustomerOrdersPage> createState() => _CustomerOrdersPageState();
@@ -79,10 +80,10 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
     if (changed == true && mounted) _load();
   }
 
-  Future<void> _openPayment() async {
+  Future<void> _openPayment(AdminOrder order) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const PaymentPage()),
+      MaterialPageRoute(builder: (_) => PaymentPage(orderId: order.id)),
     );
     if (mounted) _load();
   }
@@ -98,13 +99,13 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
           size: 32,
         ),
         title: const Text(
-          'Konfirmasi Pesanan Diterima?',
+          'Terima Barang?',
           textAlign: TextAlign.center,
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
         ),
         content: Text(
           'Pastikan pesanan ${order.orderNumber} sudah kamu terima dengan '
-          'lengkap dan kondisi baik. Status pesanan akan berubah menjadi Selesai.',
+          'lengkap dan kondisi baik. Status pesanan akan otomatis berubah menjadi Selesai.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
@@ -117,7 +118,7 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Ya, Sudah Diterima'),
+            child: const Text('Ya, Terima Barang'),
           ),
         ],
       ),
@@ -169,10 +170,7 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
             ),
             Text(
               'Pantau status & linimasa pesananmu',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
             ),
           ],
         ),
@@ -299,11 +297,20 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
             const Text(
               'Pesanan yang kamu buat akan muncul di sini beserta status pengirimannya.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
             ),
+            if (widget.onStartShopping != null && _selectedStatus == null) ...[
+              const SizedBox(height: 18),
+              Center(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                  ),
+                  onPressed: widget.onStartShopping,
+                  child: const Text('Mulai Belanja'),
+                ),
+              ),
+            ],
           ],
         ),
       );
@@ -471,7 +478,7 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         visualDensity: VisualDensity.compact,
                       ),
-                      onPressed: _openPayment,
+                      onPressed: () => _openPayment(order),
                       child: const Text(
                         'Bayar',
                         style: TextStyle(fontSize: 12.5),
@@ -486,7 +493,21 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
                       ),
                       onPressed: () => _confirmReceived(order),
                       child: const Text(
-                        'Diterima',
+                        'Terima Barang',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                    )
+                  else if (order.status == OrderStatus.selesai)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => _openDetail(order),
+                      icon: const Icon(Icons.rate_review_outlined, size: 15),
+                      label: const Text(
+                        'Beri Ulasan',
                         style: TextStyle(fontSize: 12.5),
                       ),
                     )

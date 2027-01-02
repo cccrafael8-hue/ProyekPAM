@@ -6,6 +6,7 @@ import '../../core/constants/app_colors.dart';
 import '../../shared/widgets/admin_shell.dart';
 import 'app_user.dart';
 import 'auth_service.dart';
+import 'email_verification_page.dart';
 import 'home_page.dart';
 import 'login_page.dart';
 
@@ -34,12 +35,17 @@ class _SplashPageState extends State<SplashPage> {
     if (!mounted) return;
 
     final user = results[1] as AppUser?;
-    final firebaseLoggedIn =
-        Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null;
+    final firebaseUser =
+        Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
+    final firebaseLoggedIn = firebaseUser != null;
 
     final Widget tujuan;
     if (user != null && firebaseLoggedIn) {
-      tujuan = user.isAdmin ? const AdminShell() : const HomePage();
+      if (!firebaseUser.emailVerified) {
+        tujuan = EmailVerificationPage(email: firebaseUser.email ?? user.email);
+      } else {
+        tujuan = user.isAdmin ? const AdminShell() : const HomePage();
+      }
     } else {
       // Sesi API ada tapi Firebase sudah keluar (atau sebaliknya):
       // anggap belum login agar token tidak dipakai setengah-setengah.
