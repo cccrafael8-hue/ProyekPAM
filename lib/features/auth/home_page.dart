@@ -50,14 +50,36 @@ class _HomePageState extends State<HomePage> {
     if (checking) return; // jangan dobel
     checking = true;
     try {
-      final List data = await api('GET', 'notifications');
+      final res = await api('GET', 'notifications');
+      final List data = res is List
+          ? res
+          : (res is Map && res['data'] is List
+                ? res['data'] as List
+                : (res is Map && res['notifications'] is List
+                      ? res['notifications'] as List
+                      : const []));
       if (!mounted) return;
-      final int newest = data.isEmpty ? 0 : data.first['id'];
+      final int newest = data.isEmpty
+          ? 0
+          : ((data.first['id'] as num?)?.toInt() ?? 0);
       if (lastId != null && newest > lastId!) {
-        toast(context, '${data.first['title']}\n${data.first['body']}', teal);
+        toast(
+          context,
+          '${data.first['title'] ?? 'Notifikasi Baru'}\n${data.first['body'] ?? ''}',
+          teal,
+        );
       }
       lastId = newest;
-      setState(() => unread = data.where((n) => n['read_at'] == null).length);
+      setState(
+        () => unread = data.where((n) {
+          if (n is! Map) return false;
+          if (n.containsKey('read_at')) return n['read_at'] == null;
+          if (n.containsKey('is_read')) {
+            return n['is_read'] == false || n['is_read'] == 0;
+          }
+          return false;
+        }).length,
+      );
     } catch (_) {
       // coba lagi 5 detik kemudian
     } finally {
@@ -97,7 +119,20 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(
             icon: Badge(
               isLabelVisible: unread > 0,
-              label: Text('$unread'),
+              backgroundColor: red,
+              label: Text(
+                unread > 99 ? '99+' : '$unread',
+                style: const TextStyle(color: Colors.white, fontSize: 10),
+              ),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: unread > 0,
+              backgroundColor: red,
+              label: Text(
+                unread > 99 ? '99+' : '$unread',
+                style: const TextStyle(color: Colors.white, fontSize: 10),
+              ),
               child: const Icon(Icons.notifications),
             ),
             label: 'Notifikasi',

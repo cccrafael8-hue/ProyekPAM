@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../common.dart';
 import '../../core/constants/app_colors.dart';
 import '../../f03_kategori.dart';
 import '../../features/dashboard/pages/admin_dashboard_page.dart';
@@ -25,6 +28,9 @@ class AdminShell extends StatefulWidget {
 class _AdminShellState extends State<AdminShell> {
   late int _currentIndex;
   String? _ordersInitialStatus;
+  int _pendingVerificationCount = 0;
+  bool _checkingPending = false;
+  Timer? _badgeTimer;
 
   static const _tabs = [
     _AdminTabItem(
@@ -58,6 +64,36 @@ class _AdminShellState extends State<AdminShell> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _checkPendingVerifications();
+    _badgeTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _checkPendingVerifications(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _badgeTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkPendingVerifications() async {
+    if (_checkingPending) return;
+    _checkingPending = true;
+    try {
+      final res = await api('GET', 'admin/payments?status=pending');
+      final dynamic raw = res is Map && res.containsKey('data')
+          ? res['data']
+          : res;
+      final count = raw is List ? raw.length : 0;
+      if (mounted && count != _pendingVerificationCount) {
+        setState(() => _pendingVerificationCount = count);
+      }
+    } catch (_) {
+      // Coba lagi pada interval berikutnya.
+    } finally {
+      _checkingPending = false;
+    }
   }
 
   @override
@@ -103,17 +139,41 @@ class _AdminShellState extends State<AdminShell> {
 
                 return Expanded(
                   child: InkWell(
-                    onTap: () => setState(() => _currentIndex = index),
+                    onTap: () {
+                      setState(() => _currentIndex = index);
+                      _checkPendingVerifications();
+                    },
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          isActive ? tab.activeIcon : tab.icon,
-                          size: 22,
-                          color: isActive
-                              ? AppColors.primary
-                              : AppColors.textMuted,
-                        ),
+                        index == 2
+                            ? Badge(
+                                isLabelVisible: _pendingVerificationCount > 0,
+                                backgroundColor: AppColors.danger,
+                                label: Text(
+                                  _pendingVerificationCount > 99
+                                      ? '99+'
+                                      : '$_pendingVerificationCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                                child: Icon(
+                                  isActive ? tab.activeIcon : tab.icon,
+                                  size: 22,
+                                  color: isActive
+                                      ? AppColors.primary
+                                      : AppColors.textMuted,
+                                ),
+                              )
+                            : Icon(
+                                isActive ? tab.activeIcon : tab.icon,
+                                size: 22,
+                                color: isActive
+                                    ? AppColors.primary
+                                    : AppColors.textMuted,
+                              ),
                         const SizedBox(height: 4),
                         Text(
                           tab.label,

@@ -76,7 +76,14 @@ class _NotificationPageState extends State<NotificationPage> {
 
   Future<void> load() async {
     try {
-      final List data = await api('GET', 'notifications');
+      final res = await api('GET', 'notifications');
+      final List data = res is List
+          ? res
+          : (res is Map && res['data'] is List
+                ? res['data'] as List
+                : (res is Map && res['notifications'] is List
+                      ? res['notifications'] as List
+                      : const []));
       if (mounted) setState(() => items = data);
     } catch (e) {
       if (mounted) toast(context, e);
